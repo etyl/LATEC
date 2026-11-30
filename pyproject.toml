@@ -1,0 +1,65 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "latec"
+version = "0.1.0"
+description = "Error-bounded lossy compression with a trained GNN predictor."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [
+    { name = "LATEC contributors" }
+]
+dependencies = [
+    "numpy",
+    "torch",
+    "zstandard>=0.20",
+    # rANS entropy coder (numba CPU / Triton GPU backends)
+    "lcrans[gpu] @ git+https://github.com/etyl/lcrans.git",
+    # Triton kernels (fused GNN forward, GPU rANS). Linux CUDA torch wheels
+    # already pin a matching triton; Windows needs the community build.
+    "triton; platform_system == 'Linux'",
+    "triton-windows; platform_system == 'Windows'",
+]
+
+[project.optional-dependencies]
+# scripts (training, benchmark) and tests; tqdm also turns on LATEC_PROGRESS=1 bars
+dev = ["tqdm", "pyyaml", "scipy", "matplotlib", "psutil", "wandb", "pytest", "ruff"]
+
+[project.scripts]
+latec = "latec.cli:main"
+
+[tool.setuptools]
+packages = ["latec", "latec.gnn", "latec.kernels", "latec.entropy", "latec.checkpoints"]
+
+# The trained models (GNNCodec("default"), GNNCodec("fast")) live in
+# checkpoints/ and are installed with the package as latec/checkpoints.
+[tool.setuptools.package-dir]
+"latec.checkpoints" = "checkpoints"
+
+[tool.setuptools.package-data]
+"latec.checkpoints" = ["*.pt"]
+
+[tool.ruff]
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E4", "E9", "F"]
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/*.py" = ["E402"]
+"tests/*.py" = ["E402"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+# The default run skips the slow tests; ``pytest -m slow`` runs them (a
+# later ``-m`` on the command line replaces this one).
+addopts = '-m "not slow"'
+markers = [
+    "slow: real-checkpoint or long end-to-end tests, deselected by default",
+    "cuda: needs a CUDA device (skipped otherwise)",
+    "triton: needs CUDA and the fused Triton kernels (skipped otherwise)",
+    "gpu_rans: needs the GPU rANS segment coder (skipped otherwise)",
+]
